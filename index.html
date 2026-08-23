@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Glimpse — Summarize Anything Instantly</title>
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- PDF text extraction -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+  .dropzone.dragover { border-color: #2563eb; background-color: #eff6ff; }
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+</style>
+</head>
+
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
+
+  <!-- ================= HEADER ================= -->
+  <!-- Only elements that actually do something: the logo, and a working History toggle. -->
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <span class="text-xl font-bold text-blue-600">Glimpse</span>
+      </div>
+      <button id="historyToggle" class="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span id="historyToggleLabel">History</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1">
+    <!-- ================= MAIN VIEW ================= -->
+    <div id="mainView">
+      <section class="max-w-3xl mx-auto text-center px-4 pt-10 pb-8">
+        <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">Summarize Anything Instantly</h1>
+        <p class="mt-3 text-slate-500 text-sm sm:text-base">
+          Upload a report, article, or scanned document. Glimpse reads it and gives you the core insights in seconds.
+        </p>
+      </section>
+
+      <main class="max-w-6xl mx-auto px-4 sm:px-6 pb-16 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6 items-start">
+
+        <!-- LEFT: upload + controls -->
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
+            <div id="dropzone" class="dropzone border-2 border-dashed border-slate-300 rounded-xl py-10 px-4 text-center cursor-pointer transition-colors">
+              <div class="mx-auto w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9m0 0l-3.5 3.5M12 9l3.5 3.5M21 16.5v2.25A2.25 2.25 0 0118.75 21H5.25A2.25 2.25 0 013 18.75V16.5" />
+                </svg>
+              </div>
+              <p class="font-semibold text-slate-800">Upload Document</p>
+              <p class="text-xs text-slate-400 mt-1">Drag &amp; drop a PDF or image, or click to browse</p>
+              <p class="text-xs text-rose-400 mt-2">Supported formats: .pdf, .png, .jpg (Max 20MB)</p>
+              <input id="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg" class="hidden" />
+            </div>
+            <p id="fileName" class="text-xs text-slate-500 mt-3 truncate hidden"></p>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
+            <p class="text-sm font-medium text-slate-700 mb-3">Summary Length</p>
+            <div id="lengthToggle" class="bg-slate-100 rounded-full p-1 flex text-sm font-medium">
+              <button data-value="short" class="length-btn flex-1 py-2 rounded-full transition-colors bg-white text-blue-600 shadow-sm">Short</button>
+              <button data-value="medium" class="length-btn flex-1 py-2 rounded-full transition-colors text-slate-500">Medium</button>
+              <button data-value="long" class="length-btn flex-1 py-2 rounded-full transition-colors text-slate-500">Long</button>
+            </div>
+
+            <button id="generateBtn" class="mt-5 w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2l1.7 5.3L19 9l-5.3 1.7L12 16l-1.7-5.3L5 9l5.3-1.7L12 2z" />
+              </svg>
+              Generate Summary
+            </button>
+          </div>
+        </div>
+
+        <!-- RIGHT: result panel -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 sm:p-8 min-h-[420px] flex flex-col">
+
+          <div id="emptyState" class="m-auto text-center max-w-sm">
+            <div class="mx-auto w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mb-4">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <p class="font-semibold text-slate-800">Ready to Summarize</p>
+            <p class="text-sm text-slate-400 mt-1">Upload a document on the left and click "Generate Summary" to see the extracted insights here.</p>
+          </div>
+
+          <div id="loadingState" class="m-auto text-center hidden">
+            <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <p id="loadingText" class="text-sm text-slate-500 font-medium">Reading your document...</p>
+          </div>
+
+          <div id="errorState" class="m-auto text-center max-w-sm hidden">
+            <div class="mx-auto w-14 h-14 rounded-full bg-rose-50 flex items-center justify-center mb-4">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <p class="font-semibold text-slate-800">Something went wrong</p>
+            <p id="errorText" class="text-sm text-slate-400 mt-1">Please try a different file.</p>
+          </div>
+
+          <div id="resultState" class="hidden w-full">
+            <div class="flex items-center justify-between mb-1">
+              <h2 class="font-semibold text-slate-800">Summary</h2>
+              <span id="statsLine" class="text-xs text-slate-400"></span>
+            </div>
+            <p id="modeBadge" class="text-[11px] text-amber-600 bg-amber-50 inline-block px-2 py-0.5 rounded-full mb-3 hidden"></p>
+            <p id="summaryText" class="text-sm leading-relaxed text-slate-700 whitespace-pre-line"></p>
+
+            <div class="mt-6">
+              <h3 class="text-sm font-semibold text-slate-700 mb-2">Key Terms</h3>
+              <div id="keyPoints" class="flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ================= HISTORY VIEW ================= -->
+    <div id="historyView" class="hidden max-w-3xl mx-auto px-4 sm:px-6 pb-16 pt-8">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-slate-800">Your past summaries</h2>
+        <button id="clearHistoryBtn" class="text-xs text-rose-500 hover:text-rose-600">Clear all</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">Saved only in this browser — nothing is sent anywhere else.</p>
+      <div id="historyList" class="space-y-3"></div>
+      <p id="historyEmpty" class="text-sm text-slate-400 text-center py-10 hidden">No summaries yet. Generate one to see it here.</p>
+    </div>
+  </div>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="border-t border-slate-200 py-5 text-center text-xs text-slate-400">
+    Glimpse — turning long documents into quick, clear summaries.
+  </footer>
+
+<script>
+(function () {
+  // ---------- setup ----------
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const fileNameEl = document.getElementById("fileName");
+  const generateBtn = document.getElementById("generateBtn");
+  const lengthToggle = document.getElementById("lengthToggle");
+
+  const emptyState = document.getElementById("emptyState");
+  const loadingState = document.getElementById("loadingState");
+  const loadingText = document.getElementById("loadingText");
+  const errorState = document.getElementById("errorState");
+  const errorText = document.getElementById("errorText");
+  const resultState = document.getElementById("resultState");
+  const summaryText = document.getElementById("summaryText");
+  const keyPoints = document.getElementById("keyPoints");
+  const statsLine = document.getElementById("statsLine");
+  const modeBadge = document.getElementById("modeBadge");
+
+  const mainView = document.getElementById("mainView");
+  const historyView = document.getElementById("historyView");
+  const historyToggle = document.getElementById("historyToggle");
+  const historyToggleLabel = document.getElementById("historyToggleLabel");
+  const historyList = document.getElementById("historyList");
+  const historyEmpty = document.getElementById("historyEmpty");
+  const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
+  let selectedFile = null;
+  let summaryLength = "short";
+  let inHistoryView = false;
+  const MAX_SIZE_MB = 20;
+  const HISTORY_KEY = "glimpse_history";
+  const HISTORY_LIMIT = 15;
+
+  // ---------- upload interactions ----------
+  dropzone.addEventListener("click", () => fileInput.click());
+  ["dragenter", "dragover"].forEach((evt) =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); })
+  );
+  ["dragleave", "drop"].forEach((evt) =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); })
+  );
+  dropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) setFile(file);
+  });
+  fileInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (file) setFile(file);
+  });
+
+  function setFile(file) {
+    const allowed = ["application/pdf", "image/png", "image/jpeg"];
+    if (!allowed.includes(file.type)) {
+      showError("Unsupported file type. Please upload a PDF, PNG, or JPG.");
+      return;
+    }
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      showError(`File is too large. Max size is ${MAX_SIZE_MB}MB.`);
+      return;
+    }
+    selectedFile = file;
+    fileNameEl.textContent = "Selected: " + file.name;
+    fileNameEl.classList.remove("hidden");
+    showEmpty();
+  }
+
+  // ---------- length toggle ----------
+  lengthToggle.addEventListener("click", (e) => {
+    const btn = e.target.closest(".length-btn");
+    if (!btn) return;
+    summaryLength = btn.dataset.value;
+    [...lengthToggle.children].forEach((b) => {
+      b.classList.remove("bg-white", "text-blue-600", "shadow-sm");
+      b.classList.add("text-slate-500");
+    });
+    btn.classList.add("bg-white", "text-blue-600", "shadow-sm");
+    btn.classList.remove("text-slate-500");
+  });
+
+  // ---------- history view toggle ----------
+  historyToggle.addEventListener("click", () => {
+    inHistoryView = !inHistoryView;
+    mainView.classList.toggle("hidden", inHistoryView);
+    historyView.classList.toggle("hidden", !inHistoryView);
+    historyToggleLabel.textContent = inHistoryView ? "Back" : "History";
+    if (inHistoryView) renderHistory();
+  });
+
+  function getHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+    catch { return []; }
+  }
+  function saveToHistory(entry) {
+    const list = getHistory();
+    list.unshift(entry);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_LIMIT)));
+  }
+  function renderHistory() {
+    const list = getHistory();
+    historyList.innerHTML = "";
+    historyEmpty.classList.toggle("hidden", list.length > 0);
+    list.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "bg-white border border-slate-100 rounded-xl p-4 cursor-pointer hover:border-blue-200 shadow-sm";
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-1">
+          <p class="text-sm font-medium text-slate-800 truncate pr-2">${escapeHtml(item.fileName)}</p>
+          <span class="text-[11px] text-slate-400 whitespace-nowrap">${new Date(item.timestamp).toLocaleString()}</span>
+        </div>
+        <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(item.summary.slice(0, 160))}${item.summary.length > 160 ? "…" : ""}</p>
+      `;
+      card.addEventListener("click", () => {
+        showResult(item, item.usedAI);
+        inHistoryView = false;
+        mainView.classList.remove("hidden");
+        historyView.classList.add("hidden");
+        historyToggleLabel.textContent = "History";
+      });
+      historyList.appendChild(card);
+    });
+  }
+  clearHistoryBtn.addEventListener("click", () => {
+    localStorage.removeItem(HISTORY_KEY);
+    renderHistory();
+  });
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ---------- generate ----------
+  generateBtn.addEventListener("click", async () => {
+    if (!selectedFile) {
+      showError("Please upload a document first.");
+      return;
+    }
+    try {
+      generateBtn.disabled = true;
+      let result, usedAI = true;
+
+      if (selectedFile.type === "application/pdf") {
+        showLoading("Reading your PDF...");
+        const text = await extractPdfText(selectedFile);
+        if (!text || text.trim().split(/\s+/).length < 20) {
+          throw new Error("Couldn't find enough readable text in this PDF. Try a different file.");
+        }
+        showLoading("Generating summary...");
+        try {
+          result = await callSummarizeAPI({ text, length: summaryLength });
+        } catch (apiErr) {
+          console.warn("AI summarization failed, falling back to basic mode:", apiErr);
+          result = localSummarize(text, summaryLength);
+          usedAI = false;
+        }
+      } else {
+        showLoading("Analyzing image...");
+        const base64 = await fileToBase64(selectedFile);
+        try {
+          result = await callSummarizeAPI({ imageBase64: base64, mimeType: selectedFile.type, length: summaryLength });
+        } catch (apiErr) {
+          throw new Error(
+            "AI summarization is unavailable right now, so images can't be read (there's no local fallback for images). " +
+            "Make sure GEMINI_API_KEY is set on your deployment, or try a PDF instead."
+          );
+        }
+      }
+
+      const entry = {
+        fileName: selectedFile.name,
+        summary: result.summary,
+        keyTerms: result.keyTerms,
+        usedAI,
+        timestamp: Date.now(),
+      };
+      saveToHistory(entry);
+      showResult(entry, usedAI);
+    } catch (err) {
+      console.error(err);
+      showError(err.message || "Something went wrong while processing this document.");
+    } finally {
+      generateBtn.disabled = false;
+    }
+  });
+
+  // ---------- helpers: file reading ----------
+  async function extractPdfText(file) {
+    const buffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+    let fullText = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      fullText += content.items.map((it) => it.str).join(" ") + "\n";
+    }
+    return fullText;
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ---------- AI call ----------
+  async function callSummarizeAPI(payload) {
+    const res = await fetch("/api/summarize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, length: summaryLength }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "AI request failed.");
+    return data;
+  }
+
+  // ---------- local fallback summarizer (extractive, no AI needed) ----------
+  const STOPWORDS = new Set(
+    ("a an the and or but if in on at to of for with as by is are was were be been being " +
+     "this that these those it its from into over under again further then once here there " +
+     "when where why how all any both each few more most other some such no nor not only own " +
+     "same so than too very can will just don should now i we you he she they them his her " +
+     "their our your have has had do does did would could shall might must about above after " +
+     "before between").split(" ").filter(Boolean)
+  );
+
+  function localSummarize(rawText, length) {
+    const cleaned = rawText.replace(/\s+/g, " ").trim();
+    let sentences = cleaned.match(/[^.!?]+[.!?]+(\s|$)/g) || [cleaned];
+    sentences = sentences.map((s) => s.trim()).filter((s) => s.split(" ").length >= 5);
+    if (sentences.length === 0) sentences = [cleaned];
+
+    const freq = {};
+    const allWords = cleaned.toLowerCase().match(/[a-z']+/g) || [];
+    allWords.forEach((w) => { if (w.length > 2 && !STOPWORDS.has(w)) freq[w] = (freq[w] || 0) + 1; });
+
+    const scored = sentences.map((s, idx) => {
+      const words = s.toLowerCase().match(/[a-z']+/g) || [];
+      let score = 0, count = 0;
+      words.forEach((w) => { if (freq[w]) { score += freq[w]; count++; } });
+      return { idx, text: s, score: count ? score / count : 0 };
+    });
+
+    const ranges = {
+      short: { ratio: 0.2, min: 2, max: 4 },
+      medium: { ratio: 0.4, min: 4, max: 8 },
+      long: { ratio: 0.6, min: 7, max: 14 },
+    };
+    const cfg = ranges[length] || ranges.short;
+    let count = Math.round(sentences.length * cfg.ratio);
+    count = Math.max(cfg.min, Math.min(cfg.max, count, sentences.length));
+
+    const top = [...scored].sort((a, b) => b.score - a.score).slice(0, count);
+    top.sort((a, b) => a.idx - b.idx);
+
+    const keyTerms = Object.entries(freq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([w]) => w.charAt(0).toUpperCase() + w.slice(1));
+
+    return { summary: top.map((s) => s.text).join(" "), keyTerms };
+  }
+
+  // ---------- UI state helpers ----------
+  function hideAll() {
+    [emptyState, loadingState, errorState, resultState].forEach((el) => el.classList.add("hidden"));
+  }
+  function showEmpty() { hideAll(); emptyState.classList.remove("hidden"); }
+  function showLoading(msg) { hideAll(); loadingText.textContent = msg; loadingState.classList.remove("hidden"); }
+  function showError(msg) { hideAll(); errorText.textContent = msg; errorState.classList.remove("hidden"); }
+  function showResult(r, usedAI) {
+    hideAll();
+    summaryText.textContent = r.summary;
+    keyPoints.innerHTML = "";
+    (r.keyTerms || []).forEach((term) => {
+      const chip = document.createElement("span");
+      chip.className = "text-xs font-medium bg-blue-50 text-blue-600 px-3 py-1 rounded-full";
+      chip.textContent = term;
+      keyPoints.appendChild(chip);
+    });
+    statsLine.textContent = new Date(r.timestamp || Date.now()).toLocaleString();
+    if (usedAI === false) {
+      modeBadge.textContent = "Quick summary mode";
+      modeBadge.classList.remove("hidden");
+    } else {
+      modeBadge.classList.add("hidden");
+    }
+    resultState.classList.remove("hidden");
+  }
+})();
+</script>
+</body>
+</html>

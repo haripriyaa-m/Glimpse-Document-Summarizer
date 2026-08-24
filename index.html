@@ -11,25 +11,43 @@
 <!-- PDF text extraction -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
+<!-- OCR for images -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<!-- Markdown rendering for the AI summary (headings, bold, bullet points) -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+
 <style>
   .dropzone.dragover { border-color: #2563eb; background-color: #eff6ff; }
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+  /* Styling for the rendered markdown summary */
+  #summaryText h2 { font-weight: 700; font-size: 0.95rem; color: #1e293b; margin-top: 1rem; margin-bottom: 0.4rem; }
+  #summaryText h2:first-child { margin-top: 0; }
+  #summaryText strong { color: #1d4ed8; font-weight: 600; }
+  #summaryText ul { list-style: disc; margin-left: 1.15rem; margin-top: 0.35rem; margin-bottom: 0.6rem; }
+  #summaryText li { margin-bottom: 0.3rem; }
+  #summaryText p { margin-bottom: 0.6rem; }
+  #summaryText p:last-child { margin-bottom: 0; }
 </style>
 </head>
 
 <body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
 
   <!-- ================= HEADER ================= -->
-  <!-- Only elements that actually do something: the logo, and a working History toggle. -->
   <header class="bg-white border-b border-slate-200">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
       <div class="flex items-center gap-2">
         <span class="text-xl font-bold text-blue-600">Glimpse</span>
       </div>
       <button id="historyToggle" class="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5">
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <svg id="historyIconClock" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <svg id="historyIconBack" class="w-4 h-4 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
         </svg>
         <span id="historyToggleLabel">History</span>
       </button>
@@ -42,7 +60,7 @@
       <section class="max-w-3xl mx-auto text-center px-4 pt-10 pb-8">
         <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">Summarize Anything Instantly</h1>
         <p class="mt-3 text-slate-500 text-sm sm:text-base">
-          Upload a report, article, or scanned document. Glimpse reads it and gives you the core insights in seconds.
+          Upload one or more reports, articles, or scanned documents. Glimpse reads them and gives you one combined summary in seconds.
         </p>
       </section>
 
@@ -57,12 +75,12 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9m0 0l-3.5 3.5M12 9l3.5 3.5M21 16.5v2.25A2.25 2.25 0 0118.75 21H5.25A2.25 2.25 0 013 18.75V16.5" />
                 </svg>
               </div>
-              <p class="font-semibold text-slate-800">Upload Document</p>
-              <p class="text-xs text-slate-400 mt-1">Drag &amp; drop a PDF or image, or click to browse</p>
-              <p class="text-xs text-rose-400 mt-2">Supported formats: .pdf, .png, .jpg (Max 20MB)</p>
-              <input id="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg" class="hidden" />
+              <p class="font-semibold text-slate-800">Upload Document(s)</p>
+              <p class="text-xs text-slate-400 mt-1">Drag &amp; drop, or click to browse — select multiple files for a combined summary</p>
+              <p class="text-xs text-rose-400 mt-2">.pdf, .png, .jpg · Max 20MB each · Up to 5 files</p>
+              <input id="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg" class="hidden" multiple />
             </div>
-            <p id="fileName" class="text-xs text-slate-500 mt-3 truncate hidden"></p>
+            <div id="fileList" class="mt-3 space-y-2 hidden"></div>
           </div>
 
           <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
@@ -92,7 +110,7 @@
               </svg>
             </div>
             <p class="font-semibold text-slate-800">Ready to Summarize</p>
-            <p class="text-sm text-slate-400 mt-1">Upload a document on the left and click "Generate Summary" to see the extracted insights here.</p>
+            <p class="text-sm text-slate-400 mt-1">Upload one or more documents on the left and click "Generate Summary" to see the extracted insights here.</p>
           </div>
 
           <div id="loadingState" class="m-auto text-center hidden">
@@ -116,10 +134,18 @@
           <div id="resultState" class="hidden w-full">
             <div class="flex items-center justify-between mb-1">
               <h2 class="font-semibold text-slate-800">Summary</h2>
-              <span id="statsLine" class="text-xs text-slate-400"></span>
+              <div class="flex items-center gap-3">
+                <button id="exportBtn" class="text-xs font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                  </svg>
+                  Export
+                </button>
+                <span id="statsLine" class="text-xs text-slate-400"></span>
+              </div>
             </div>
             <p id="modeBadge" class="text-[11px] text-amber-600 bg-amber-50 inline-block px-2 py-0.5 rounded-full mb-3 hidden"></p>
-            <p id="summaryText" class="text-sm leading-relaxed text-slate-700 whitespace-pre-line"></p>
+            <div id="summaryText" class="text-sm leading-relaxed text-slate-700"></div>
 
             <div class="mt-6">
               <h3 class="text-sm font-semibold text-slate-700 mb-2">Key Terms</h3>
@@ -155,7 +181,7 @@
 
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
-  const fileNameEl = document.getElementById("fileName");
+  const fileListEl = document.getElementById("fileList");
   const generateBtn = document.getElementById("generateBtn");
   const lengthToggle = document.getElementById("lengthToggle");
 
@@ -169,19 +195,24 @@
   const keyPoints = document.getElementById("keyPoints");
   const statsLine = document.getElementById("statsLine");
   const modeBadge = document.getElementById("modeBadge");
+  const exportBtn = document.getElementById("exportBtn");
 
   const mainView = document.getElementById("mainView");
   const historyView = document.getElementById("historyView");
   const historyToggle = document.getElementById("historyToggle");
   const historyToggleLabel = document.getElementById("historyToggleLabel");
+  const historyIconClock = document.getElementById("historyIconClock");
+  const historyIconBack = document.getElementById("historyIconBack");
   const historyList = document.getElementById("historyList");
   const historyEmpty = document.getElementById("historyEmpty");
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
 
-  let selectedFile = null;
+  let selectedFiles = [];
   let summaryLength = "short";
   let inHistoryView = false;
+  let currentResult = null; // last shown result, used by Export
   const MAX_SIZE_MB = 20;
+  const MAX_FILES = 5;
   const HISTORY_KEY = "glimpse_history";
   const HISTORY_LIMIT = 15;
 
@@ -194,29 +225,73 @@
     dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); })
   );
   dropzone.addEventListener("drop", (e) => {
-    const file = e.dataTransfer.files[0];
-    if (file) setFile(file);
+    addFiles(e.dataTransfer.files);
   });
   fileInput.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (file) setFile(file);
+    addFiles(e.target.files);
+    fileInput.value = ""; // allow re-selecting the same file later
   });
 
-  function setFile(file) {
+  function addFiles(fileListInput) {
     const allowed = ["application/pdf", "image/png", "image/jpeg"];
-    if (!allowed.includes(file.type)) {
-      showError("Unsupported file type. Please upload a PDF, PNG, or JPG.");
-      return;
+    const incoming = Array.from(fileListInput);
+    let rejected = false;
+
+    for (const file of incoming) {
+      if (selectedFiles.length >= MAX_FILES) {
+        showError(`You can upload up to ${MAX_FILES} files at a time.`);
+        rejected = true;
+        break;
+      }
+      if (!allowed.includes(file.type)) {
+        showError(`"${file.name}" is an unsupported file type. Please upload PDF, PNG, or JPG files.`);
+        rejected = true;
+        continue;
+      }
+      if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        showError(`"${file.name}" is too large. Max size is ${MAX_SIZE_MB}MB per file.`);
+        rejected = true;
+        continue;
+      }
+      const isDuplicate = selectedFiles.some((f) => f.name === file.name && f.size === file.size);
+      if (isDuplicate) continue;
+      selectedFiles.push(file);
     }
-    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-      showError(`File is too large. Max size is ${MAX_SIZE_MB}MB.`);
-      return;
-    }
-    selectedFile = file;
-    fileNameEl.textContent = "Selected: " + file.name;
-    fileNameEl.classList.remove("hidden");
-    showEmpty();
+
+    renderFileList();
+    if (!rejected && selectedFiles.length > 0) showEmpty();
   }
+
+  function renderFileList() {
+    if (selectedFiles.length === 0) {
+      fileListEl.classList.add("hidden");
+      fileListEl.innerHTML = "";
+      return;
+    }
+    fileListEl.classList.remove("hidden");
+    fileListEl.innerHTML = "";
+    selectedFiles.forEach((file, idx) => {
+      const row = document.createElement("div");
+      row.className = "flex items-center justify-between bg-slate-50 border border-slate-100 rounded-lg pl-3 pr-2 py-2";
+      row.innerHTML = `
+        <span class="text-xs text-slate-600 truncate pr-2">${escapeHtml(file.name)}</span>
+        <button class="remove-file text-slate-300 hover:text-rose-500 shrink-0 p-1" data-idx="${idx}" title="Remove">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      `;
+      fileListEl.appendChild(row);
+    });
+  }
+
+  fileListEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".remove-file");
+    if (!btn) return;
+    const idx = Number(btn.dataset.idx);
+    selectedFiles.splice(idx, 1);
+    renderFileList();
+  });
 
   // ---------- length toggle ----------
   lengthToggle.addEventListener("click", (e) => {
@@ -234,11 +309,17 @@
   // ---------- history view toggle ----------
   historyToggle.addEventListener("click", () => {
     inHistoryView = !inHistoryView;
-    mainView.classList.toggle("hidden", inHistoryView);
-    historyView.classList.toggle("hidden", !inHistoryView);
-    historyToggleLabel.textContent = inHistoryView ? "Back" : "History";
+    setHistoryViewState(inHistoryView);
     if (inHistoryView) renderHistory();
   });
+
+  function setHistoryViewState(showHistory) {
+    mainView.classList.toggle("hidden", showHistory);
+    historyView.classList.toggle("hidden", !showHistory);
+    historyToggleLabel.textContent = showHistory ? "Back" : "History";
+    historyIconClock.classList.toggle("hidden", showHistory);
+    historyIconBack.classList.toggle("hidden", !showHistory);
+  }
 
   function getHistory() {
     try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
@@ -249,6 +330,11 @@
     list.unshift(entry);
     localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_LIMIT)));
   }
+  function deleteHistoryItem(timestamp) {
+    const list = getHistory().filter((item) => item.timestamp !== timestamp);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+    renderHistory();
+  }
   function renderHistory() {
     const list = getHistory();
     historyList.innerHTML = "";
@@ -257,18 +343,28 @@
       const card = document.createElement("div");
       card.className = "bg-white border border-slate-100 rounded-xl p-4 cursor-pointer hover:border-blue-200 shadow-sm";
       card.innerHTML = `
-        <div class="flex items-center justify-between mb-1">
+        <div class="flex items-center justify-between mb-1 gap-2">
           <p class="text-sm font-medium text-slate-800 truncate pr-2">${escapeHtml(item.fileName)}</p>
-          <span class="text-[11px] text-slate-400 whitespace-nowrap">${new Date(item.timestamp).toLocaleString()}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400 whitespace-nowrap">${new Date(item.timestamp).toLocaleString()}</span>
+            <button class="delete-history-item text-slate-300 hover:text-rose-500 p-1" title="Delete this summary">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
-        <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(item.summary.slice(0, 160))}${item.summary.length > 160 ? "…" : ""}</p>
+        <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(stripMarkdown(item.summary).slice(0, 160))}${item.summary.length > 160 ? "…" : ""}</p>
       `;
-      card.addEventListener("click", () => {
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".delete-history-item")) return;
         showResult(item, item.usedAI);
         inHistoryView = false;
-        mainView.classList.remove("hidden");
-        historyView.classList.add("hidden");
-        historyToggleLabel.textContent = "History";
+        setHistoryViewState(false);
+      });
+      card.querySelector(".delete-history-item").addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteHistoryItem(item.timestamp);
       });
       historyList.appendChild(card);
     });
@@ -282,46 +378,60 @@
     div.textContent = str;
     return div.innerHTML;
   }
+  function stripMarkdown(str) {
+    return str.replace(/^#+\s*/gm, "").replace(/\*\*(.*?)\*\*/g, "$1").replace(/^- /gm, "");
+  }
 
   // ---------- generate ----------
   generateBtn.addEventListener("click", async () => {
-    if (!selectedFile) {
-      showError("Please upload a document first.");
+    if (selectedFiles.length === 0) {
+      showError("Please upload at least one document first.");
       return;
     }
     try {
       generateBtn.disabled = true;
-      let result, usedAI = true;
+      let usedAI = true;
+      const textParts = [];
+      const multi = selectedFiles.length > 1;
 
-      if (selectedFile.type === "application/pdf") {
-        showLoading("Reading your PDF...");
-        const text = await extractPdfText(selectedFile);
-        if (!text || text.trim().split(/\s+/).length < 20) {
-          throw new Error("Couldn't find enough readable text in this PDF. Try a different file.");
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        const prefix = multi ? `File ${i + 1}/${selectedFiles.length}: ` : "";
+        let text = "";
+
+        if (file.type === "application/pdf") {
+          showLoading(`${prefix}Reading ${file.name}...`);
+          text = await extractPdfText(file);
+          if (!text || text.trim().split(/\s+/).length < 20) {
+            throw new Error(`Couldn't find enough readable text in "${file.name}". Try a different file.`);
+          }
+        } else {
+          showLoading(`${prefix}Running OCR on ${file.name}...`);
+          const ocrInput = await prepareImageForOCR(file);
+          const { data: ocrResult } = await Tesseract.recognize(ocrInput, "eng");
+          text = ocrResult.text;
+          if (!text || text.trim().split(/\s+/).length < 5) {
+            throw new Error(`Couldn't detect readable text in "${file.name}". Try a clearer scan or a different file.`);
+          }
         }
-        showLoading("Generating summary...");
-        try {
-          result = await callSummarizeAPI({ text, length: summaryLength });
-        } catch (apiErr) {
-          console.warn("AI summarization failed, falling back to basic mode:", apiErr);
-          result = localSummarize(text, summaryLength);
-          usedAI = false;
-        }
-      } else {
-        showLoading("Analyzing image...");
-        const base64 = await fileToBase64(selectedFile);
-        try {
-          result = await callSummarizeAPI({ imageBase64: base64, mimeType: selectedFile.type, length: summaryLength });
-        } catch (apiErr) {
-          throw new Error(
-            "AI summarization is unavailable right now, so images can't be read (there's no local fallback for images). " +
-            "Make sure GEMINI_API_KEY is set on your deployment, or try a PDF instead."
-          );
-        }
+
+        textParts.push(multi ? `--- File: ${file.name} ---\n${text}` : text);
+      }
+
+      const combinedText = textParts.join("\n\n");
+      showLoading(multi ? "Generating combined summary..." : "Generating summary...");
+
+      let result;
+      try {
+        result = await callSummarizeAPI({ text: combinedText, length: summaryLength });
+      } catch (apiErr) {
+        console.warn("AI summarization failed, falling back to basic mode:", apiErr);
+        result = localSummarize(combinedText, summaryLength);
+        usedAI = false;
       }
 
       const entry = {
-        fileName: selectedFile.name,
+        fileName: selectedFiles.map((f) => f.name).join(", "),
         summary: result.summary,
         keyTerms: result.keyTerms,
         usedAI,
@@ -331,7 +441,7 @@
       showResult(entry, usedAI);
     } catch (err) {
       console.error(err);
-      showError(err.message || "Something went wrong while processing this document.");
+      showError(err.message || "Something went wrong while processing these documents.");
     } finally {
       generateBtn.disabled = false;
     }
@@ -350,12 +460,34 @@
     return fullText;
   }
 
-  function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
+  // Downscale large images before OCR — this is the single biggest speed win
+  // for OCR, since Tesseract's runtime scales with pixel count, and phone
+  // camera photos are often 3000px+ wide when 1800px is already plenty for
+  // reading text accurately.
+  function prepareImageForOCR(file) {
+    const MAX_DIM = 1800;
+    return new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        if (img.width <= MAX_DIM && img.height <= MAX_DIM) {
+          URL.revokeObjectURL(url);
+          resolve(file);
+          return;
+        }
+        const scale = MAX_DIM / Math.max(img.width, img.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(url);
+          resolve(blob || file);
+        }, "image/png");
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
     });
   }
 
@@ -415,6 +547,9 @@
       .slice(0, 8)
       .map(([w]) => w.charAt(0).toUpperCase() + w.slice(1));
 
+    // Local fallback has no markdown formatting ability, but rendering plain
+    // text through marked.parse() still works fine — it just shows as a
+    // single paragraph, which is expected since there's no AI structuring it.
     return { summary: top.map((s) => s.text).join(" "), keyTerms };
   }
 
@@ -427,7 +562,8 @@
   function showError(msg) { hideAll(); errorText.textContent = msg; errorState.classList.remove("hidden"); }
   function showResult(r, usedAI) {
     hideAll();
-    summaryText.textContent = r.summary;
+    currentResult = r;
+    summaryText.innerHTML = DOMPurify.sanitize(marked.parse(r.summary || ""));
     keyPoints.innerHTML = "";
     (r.keyTerms || []).forEach((term) => {
       const chip = document.createElement("span");
@@ -444,6 +580,24 @@
     }
     resultState.classList.remove("hidden");
   }
+
+  // ---------- export ----------
+  exportBtn.addEventListener("click", () => {
+    if (!currentResult) return;
+    const plainSummary = stripMarkdown(currentResult.summary);
+    const text =
+      `Summary — ${currentResult.fileName || "document"}\n\n` +
+      `${plainSummary}\n\n` +
+      `Key Terms\n${(currentResult.keyTerms || []).join(", ")}`;
+    const blob = new Blob([text], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const safeName = (currentResult.fileName || "summary").split(",")[0].replace(/[^\w.-]+/g, "_").slice(0, 40);
+    a.download = `${safeName}-summary.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
 })();
 </script>
 </body>

@@ -1,9 +1,9 @@
 const MODEL = "gemini-3.6-flash";
 
 const LENGTH_GUIDE = {
-  short: "3-4 sentences",
-  medium: "6-8 sentences",
-  long: "10-14 sentences",
+  short: "roughly 60-100 words",
+  medium: "roughly 120-200 words",
+  long: "roughly 250-400 words",
 };
 
 module.exports = async function handler(req, res) {
@@ -26,10 +26,16 @@ module.exports = async function handler(req, res) {
     const lengthDesc = LENGTH_GUIDE[length] || LENGTH_GUIDE.short;
 
     const instruction =
-      `You are a precise document summarizer. Read the provided content and respond with ONLY a JSON object ` +
-      `with two fields: "summary" (a clear, well-written summary in ${lengthDesc}, capturing the main ideas ` +
-      `and concrete facts, written in your own words — not copied sentences) and "keyTerms" (an array of 5-8 ` +
-      `short key terms or topics from the content). Do not include any text outside the JSON object.`;
+      `You are a precise document summarizer. The content below may contain one or more documents, each ` +
+      `marked with a "--- File: name ---" header. Read all of it and write ONE combined, cohesive summary ` +
+      `(only call out per-document differences if the documents are clearly on unrelated topics). Respond ` +
+      `with ONLY a JSON object with two fields:\n` +
+      `"summary" — written in your own words (not copied sentences), length ${lengthDesc}, formatted as ` +
+      `simple Markdown: use "## " for section subheadings if the content spans multiple topics, use ` +
+      `"**bold**" around key terms, names, numbers, or important facts, and use "- " bullet points for ` +
+      `lists of facts, steps, or findings where that's clearer than prose.\n` +
+      `"keyTerms" — an array of 5-8 short key terms or topics from the content.\n` +
+      `Do not include any text outside the JSON object.`;
 
     let parts;
     if (imageBase64) {
@@ -53,7 +59,6 @@ module.exports = async function handler(req, res) {
           contents: [{ parts }],
           generationConfig: {
             response_mime_type: "application/json",
-            temperature: 0.4,
           },
         }),
       }
@@ -79,7 +84,3 @@ module.exports = async function handler(req, res) {
     res.status(500).json({ error: err.message || "Summarization failed." });
   }
 };
-
-
- 
-   

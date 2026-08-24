@@ -1,9 +1,8 @@
 # Glimpse - Document Summary Assistant
 
-This is my submission for the Document Summary Assistant assignment. It's a web app where you upload a PDF or an image (like a scanned document) and it gives you back a short summary along with some key terms.
+Glimpse is a web app where you upload a PDF or an image (like a scanned document) and it gives you back a short summary along with some key terms.
 
-**Live app:** _add your Vercel link here_
-**GitHub repo:** _add your repo link here_
+**Live app:** https://glimpse-document-summarizer.vercel.app
 
 ## What it does
 
@@ -16,7 +15,7 @@ This is my submission for the Document Summary Assistant assignment. It's a web 
 - There's an export button to download the summary as a text file.
 - If the AI part fails for some reason (like no internet or API issue), it falls back to a simple summary made without AI, so the app doesn't just break.
 
-## Tech I used
+## Tech Stack
 
 - Plain HTML, CSS and JavaScript for the frontend.
 - Tailwind CSS (loaded from CDN) for styling.
@@ -48,9 +47,9 @@ api/summarize.js    -> the only backend file, talks to Gemini
 3. Added my Gemini API key as an environment variable called GEMINI_API_KEY
 4. Clicked deploy and got a live link
 
-## My approach 
+## Approach 
 
-I decided to keep this as simple as possible instead of using a big framework, since it's just an 8 hour assignment. It's one HTML file for everything on the frontend, and only one backend file whose only job is to call the Gemini API without exposing the key. PDF text is read directly in the browser using pdf.js, and for images I used Tesseract.js to do OCR in the browser too, so the server never has to handle heavy files. I also resize large images before running OCR on them so it doesn't take too long. Once I have the text, I send it to Gemini and ask it to reply in a specific format (JSON with a summary and key terms) so I can display it properly with headings and bullet points instead of a plain paragraph. If the AI call fails for any reason, there's a basic fallback summarizer that still works without needing the API, so the app doesn't completely break. History is just saved in localStorage, no database needed for something this small.
+The frontend is a single HTML page that handles the upload, text extraction, and displaying the results. PDF text is read directly in the browser using pdf.js, and for images I used Tesseract.js to run OCR in the browser as well, so the server never has to handle the actual files. Large images are resized before OCR so it doesn't take too long to process. Once the text is extracted, it's sent to a small backend function that calls the Gemini API and keeps the API key hidden from the client. I asked Gemini to respond in a specific JSON format with a summary and a list of key terms, so the summary can be displayed properly with headings and bullet points instead of a plain paragraph. If the AI call fails for any reason, there's a basic fallback summarizer that still works without needing the API, so the app doesn't completely break. History is saved in localStorage, since a database wasn't needed for this.
 
 ## Known limits
 
